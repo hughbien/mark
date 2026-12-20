@@ -2,6 +2,8 @@
 
 `mark` is a CLI for previewing one or more Markdown files in your default web browser.
 
+![Mark example](https://github.com/user-attachments/assets/b4dfb4a0-c81e-443a-8f89-e95842f71803)
+
 ## Install
 
 Clone the repository, build the CLI, and copy it to a directory on your `PATH`.
