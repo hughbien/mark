@@ -1,0 +1,26 @@
+[package]
+name = "mark"
+version = "0.1.0"
+edition = "2024"
+description = ""
+
+[lib]
+name = "mark_core"
+path = "src/core/lib.rs"
+
+[[bin]]
+name = "mark"
+path = "src/shell/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+
+[dev-dependencies]
+assert_cmd = "2.1"
+predicates = { version = "3", default-features = false }
+
+# Only the core crate enforces the restricted APIs in clippy.toml.
+[lints.clippy]
+disallowed_macros = "allow"
+disallowed_methods = "allow"
+disallowed_types = "allow"
