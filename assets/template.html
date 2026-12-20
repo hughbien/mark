@@ -105,8 +105,32 @@
   .hljs-string, .hljs-regexp, .hljs-addition { color: var(--string); }
   .hljs-literal, .hljs-number, .hljs-variable, .hljs-symbol { color: var(--number); }
   .hljs-attr, .hljs-meta, .hljs-attribute, .hljs-selector-class { color: var(--link); }
-  .diagram { overflow-x: auto; text-align: center; margin: 1.8em 0; }
-  .diagram svg { vertical-align: middle; }
+  .diagram { margin: 1.8em 0; }
+  .diagram > button {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    cursor: zoom-in;
+  }
+  .diagram > button:focus-visible { outline: 2px solid var(--link); outline-offset: -2px; }
+  .diagram > button > svg { display: block; margin: auto; }
+  @media screen {
+    .diagram > button[aria-pressed="true"] {
+      width: var(--viewport-width);
+      margin-left: var(--offset);
+      cursor: zoom-out;
+    }
+    /* Mermaid sets an inline max-width even on diagrams with a scalable viewBox. */
+    .diagram > button[aria-pressed="true"] > svg {
+      width: 100% !important;
+      max-width: none !important;
+      height: auto !important;
+    }
+  }
   .footnote-definition { font-size: .9em; color: var(--quiet); }
   .footnote-definition > p:first-of-type { display: inline; }
   #theme {
@@ -159,6 +183,33 @@
   let manualTheme = false;
   let revision = 0;
 
+  function fitToViewport(button) {
+    // Measure the unchanged figure so nested diagrams also reach both viewport edges.
+    const left = button.parentElement.getBoundingClientRect().left;
+    button.style.setProperty("--offset", -left + "px");
+    button.style.setProperty("--viewport-width", root.clientWidth + "px");
+  }
+
+  new ResizeObserver(() => {
+    document.querySelectorAll('.diagram > button[aria-pressed="true"]').forEach(fitToViewport);
+  }).observe(root);
+
+  function diagramButton(figure, number) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", "Full width for diagram " + number);
+    button.setAttribute("aria-pressed", "false");
+    button.title = "Expand diagram to full width";
+    button.addEventListener("click", () => {
+      const expand = button.getAttribute("aria-pressed") === "false";
+      if (expand) fitToViewport(button);
+      button.setAttribute("aria-pressed", String(expand));
+      button.title = expand ? "Restore diagram width" : "Expand diagram to full width";
+    });
+    figure.replaceChildren(button);
+    return button;
+  }
+
   async function drawDiagrams(theme) {
     const current = ++revision;
     mermaid.initialize({
@@ -169,7 +220,9 @@
       if (current !== revision) return;
       try {
         const { svg } = await mermaid.render("mark-" + current + "-" + i, diagram.source);
-        if (current === revision) diagram.element.innerHTML = svg;
+        if (current !== revision) return;
+        diagram.button ??= diagramButton(diagram.element, i + 1);
+        diagram.button.innerHTML = svg;
       } catch (error) {
         // Leave the source visible if the diagram is invalid.
         diagram.element.title = String(error);

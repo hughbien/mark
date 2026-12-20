@@ -25,8 +25,11 @@ mark path/to/markdownfile.md
 
 The default template includes highlight.js for syntax highlighting and Mermaid for diagrams.
 Both work offline. Label fenced code blocks with a language such as `rust` or use `mermaid`
-for a diagram. The page follows your system's light or dark mode until you use the button in
-the top right to switch modes.
+for a diagram. Click a diagram to expand it to the full browser width. Click again to restore
+its original size. You can also focus a diagram with Tab and press Enter or Space.
+
+The page follows your system's light or dark mode until you use the button in the top right
+to switch modes.
 
 On macOS, you can preview this README with a single command.
 
