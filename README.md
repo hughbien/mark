@@ -21,72 +21,6 @@ Pass the path to a Markdown file to preview it in your browser.
 mark path/to/markdownfile.md
 ```
 
-### How previews work
-
-The default template includes highlight.js for syntax highlighting and Mermaid for diagrams.
-Both work offline. Label fenced code blocks with a language such as `rust` or use `mermaid`
-for a diagram. Click a diagram to expand it to the full browser width. Click again to restore
-its original size. You can also focus a diagram with Tab and press Enter or Space.
-
-The page follows your system's light or dark mode until you use the button in the top right
-to switch modes.
-
-On macOS, you can preview this README with a single command.
-
-```sh
-mark /Users/johndoe/Sandbox/mark/README.md
-```
-
-1. `mark` reads the Markdown as UTF-8 and renders it as HTML. It skips YAML (`---`) and TOML
-   (`+++`) frontmatter and displays raw HTML as text.
-2. It uses the first H1 as the page title. For example, `# Title goes here` becomes
-   `<title>Title goes here</title>`. If there's no H1, it uses the source filename.
-3. It inserts the rendered content into the default HTML template or your custom template.
-4. It saves the complete page to a temporary file such as `/tmp/mark/20261215-mark-readme.html`.
-5. It runs `open /tmp/mark/20261215-mark-readme.html` to display the page in your default
-   browser, such as Safari.
-
-Relative links and images resolve from the Markdown file's directory. Images referenced in
-the Markdown still need to be available at their original locations.
-
-### Multiple files
-
-Pass several paths in one command to preview multiple files.
-
-```sh
-mark docs/file1.md docs/file2.md
-```
-
-`mark` renders a separate HTML file for each input. On macOS, it passes both paths to `open`
-in a single call.
-
-```sh
-open /tmp/mark/20261215-docs-file1.html /tmp/mark/20261215-docs-file2.html
-```
-
-Your browser controls whether previews open in tabs or windows. If an input fails, `mark`
-reports the error, opens the successful previews, and exits with status 1.
-
-### Preview filenames and reuse
-
-Previews live under `mark/` in the system temporary directory. The filename combines the UTC
-creation date, parent directory, and source filename without its extension. For example,
-`mark/README.md` becomes `YYYYMMDD-mark-readme.html`. Names use lowercase letters and digits
-with a hyphen for each run of separators.
-
-Each HTML file starts with a comment containing only the absolute source path and the UTC time
-when `mark` created the preview.
-
-```html
-<!--
-filename: /Users/johndoe/Sandbox/mark/README.md
-created_at: 2026-12-15T13:02:03Z
--->
-```
-
-When you run `mark` again, it uses `filename` to find the existing preview, rewrites it with the
-latest content, and opens the same path. Safari decides whether to reuse or refresh an open tab.
-
 ### Options
 
 | Short | Long | Action |
@@ -183,7 +117,7 @@ mark/
         └── mermaid.md
 ```
 
-### Rendering and preview reuse
+### Rendering and preview flow
 
 On macOS, `mark README.md docs/guide.md` renders each file separately, then passes both previews
 to `open` in one call.
@@ -232,6 +166,72 @@ sequenceDiagram
 5. The shell releases the preview directory lock and opens the pages in input order. The macOS
    default and custom openers accept all paths at once. The Linux and Windows defaults take
    one path per call.
+
+### How previews work
+
+The default template includes highlight.js for syntax highlighting and Mermaid for diagrams.
+Both work offline. Label fenced code blocks with a language such as `rust` or use `mermaid`
+for a diagram. Click a diagram to expand it to the full browser width. Click again to restore
+its original size. You can also focus a diagram with Tab and press Enter or Space.
+
+The page follows your system's light or dark mode until you use the button in the top right
+to switch modes.
+
+On macOS, you can preview this README with a single command.
+
+```sh
+mark /Users/johndoe/Sandbox/mark/README.md
+```
+
+1. `mark` reads the Markdown as UTF-8 and renders it as HTML. It skips YAML (`---`) and TOML
+   (`+++`) frontmatter and displays raw HTML as text.
+2. It uses the first H1 as the page title. For example, `# Title goes here` becomes
+   `<title>Title goes here</title>`. If there's no H1, it uses the source filename.
+3. It inserts the rendered content into the default HTML template or your custom template.
+4. It saves the complete page to a temporary file such as `/tmp/mark/20261215-mark-readme.html`.
+5. It runs `open /tmp/mark/20261215-mark-readme.html` to display the page in your default
+   browser, such as Safari.
+
+Relative links and images resolve from the Markdown file's directory. Images referenced in
+the Markdown still need to be available at their original locations.
+
+### Multiple files
+
+Pass several paths in one command to preview multiple files.
+
+```sh
+mark docs/file1.md docs/file2.md
+```
+
+`mark` renders a separate HTML file for each input. On macOS, it passes both paths to `open`
+in a single call.
+
+```sh
+open /tmp/mark/20261215-docs-file1.html /tmp/mark/20261215-docs-file2.html
+```
+
+Your browser controls whether previews open in tabs or windows. If an input fails, `mark`
+reports the error, opens the successful previews, and exits with status 1.
+
+### Preview filenames and reuse
+
+Previews live under `mark/` in the system temporary directory. The filename combines the UTC
+creation date, parent directory, and source filename without its extension. For example,
+`mark/README.md` becomes `YYYYMMDD-mark-readme.html`. Names use lowercase letters and digits
+with a hyphen for each run of separators.
+
+Each HTML file starts with a comment containing only the absolute source path and the UTC time
+when `mark` created the preview.
+
+```html
+<!--
+filename: /Users/johndoe/Sandbox/mark/README.md
+created_at: 2026-12-15T13:02:03Z
+-->
+```
+
+When you run `mark` again, it uses `filename` to find the existing preview, rewrites it with the
+latest content, and opens the same path. Safari decides whether to reuse or refresh an open tab.
 
 ### Templates
 
