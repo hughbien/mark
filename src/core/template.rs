@@ -2,8 +2,8 @@ use std::path::Path;
 
 use crate::{Document, Metadata};
 
-/// Complete offline template compiled into the executable.
-pub const DEFAULT_TEMPLATE: &str = include_str!("../../assets/template.html");
+/// Share one copy of the offline template between the shell and the renderer.
+pub static DEFAULT_TEMPLATE: &str = include_str!("../../assets/template.html");
 
 /// Insert the escaped title and rendered HTML without interpreting placeholders in either value.
 pub fn render_page(mut template: &str, document: &Document, metadata: &Metadata) -> String {
@@ -19,7 +19,18 @@ pub fn render_page(mut template: &str, document: &Document, metadata: &Metadata)
         .replace('>', "&gt;")
         .replace('"', "&quot;")
         .replace('\'', "&#39;");
-    let mut page = String::with_capacity(template.len() + document.html.len() + 256);
+
+    // A user's copy of the default template is still a custom template.
+    let mut footer = "";
+    if !document.has_mermaid
+        && std::ptr::eq(template, DEFAULT_TEMPLATE)
+        && let Some((before, rest)) = template.split_once("<!-- mark:mermaid -->")
+        && let Some((_, after)) = rest.rsplit_once("<!-- /mark:mermaid -->")
+    {
+        template = before;
+        footer = after;
+    }
+    let mut page = String::with_capacity(template.len() + footer.len() + document.html.len() + 256);
     page.push_str(&metadata.comment());
     while let Some((before, after)) = template.split_once("{{") {
         page.push_str(before);
@@ -35,6 +46,7 @@ pub fn render_page(mut template: &str, document: &Document, metadata: &Metadata)
         }
     }
     page.push_str(template);
+    page.push_str(footer);
     page
 }
 
@@ -50,6 +62,7 @@ mod tests {
         let doc = Document {
             title: title.map(String::from),
             html: "<p>{{ title }}</p>".into(),
+            has_mermaid: false,
         };
         render_page(
             "<title>{{ title }}</title>{{ content }}{{ other }}",
@@ -66,6 +79,17 @@ mod tests {
                 "<title>&lt;&amp;&gt; {{ content }}</title><p>{{ title }}</p>{{ other }}"
             )
         );
+    }
+
+    #[test]
+    fn preserves_the_mermaid_script_in_a_custom_copy_of_the_default_template() {
+        let metadata = Metadata {
+            filename: "/docs/README.md".into(),
+            created_at: time::OffsetDateTime::UNIX_EPOCH,
+        };
+        let doc = crate::render_markdown("Plain text", Path::new(&metadata.filename));
+        let custom = DEFAULT_TEMPLATE.to_owned();
+        assert!(render_page(&custom, &doc, &metadata).contains("mermaid.render("));
     }
 
     #[test]

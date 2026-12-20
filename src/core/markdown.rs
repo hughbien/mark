@@ -1,12 +1,15 @@
 use std::fmt::Write;
 use std::path::Path;
 
-use pulldown_cmark::{CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html};
+use pulldown_cmark::{
+    CodeBlockKind, CowStr, Event, HeadingLevel, Options, Parser, Tag, TagEnd, html,
+};
 
 /// Rendered Markdown and the plain text of its first H1, if present.
 pub struct Document {
     pub title: Option<String>,
     pub html: String,
+    pub has_mermaid: bool,
 }
 
 /// Render a document whose source path is absolute. The HTML will live in another directory.
@@ -21,6 +24,7 @@ pub fn render_markdown(markdown: &str, source: &Path) -> Document {
     let base = directory_url(source);
     let mut title = String::new();
     let mut in_title = false;
+    let mut has_mermaid = false;
     let events = Parser::new_ext(markdown, options).map(|mut event| {
         match &mut event {
             Event::Start(Tag::Heading {
@@ -32,6 +36,9 @@ pub fn render_markdown(markdown: &str, source: &Path) -> Document {
                 title.push_str(text);
             }
             Event::SoftBreak | Event::HardBreak if in_title => title.push(' '),
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+                has_mermaid |= info.split_ascii_whitespace().next() == Some("mermaid");
+            }
             Event::Start(Tag::Link { dest_url, .. }) => resolve_url(dest_url, &base, false),
             Event::Start(Tag::Image { dest_url, .. }) => resolve_url(dest_url, &base, true),
             // Only the trusted template supplies executable HTML.
@@ -45,6 +52,7 @@ pub fn render_markdown(markdown: &str, source: &Path) -> Document {
     Document {
         title: (!title.trim().is_empty()).then_some(title),
         html,
+        has_mermaid,
     }
 }
 
@@ -108,6 +116,15 @@ mod tests {
         assert!(doc.html.contains("<h1>Second</h1>"));
         assert_eq!(render("Setext\n======").title.as_deref(), Some("Setext"));
         assert!(render("## Heading").title.is_none());
+    }
+
+    #[test]
+    fn detects_only_fences_with_the_mermaid_language() {
+        let doc = render("~~~mermaid title\ngraph LR\n~~~\n\n```rust\nfn main() {}\n```");
+        assert!(doc.has_mermaid);
+        assert!(doc.html.contains("<code class=\"language-mermaid\">"));
+        assert!(!render("Use `mermaid`.\n\n~~~md\n```mermaid\n```\n~~~").has_mermaid);
+        assert!(!render("```mermaid-example\ntext\n```").has_mermaid);
     }
 
     #[test]

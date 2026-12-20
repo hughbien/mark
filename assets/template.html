@@ -301,72 +301,15 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 </main>
 <script>
   const themeButton = document.querySelector("#theme");
-  const diagrams = [];
   let manualTheme = false;
-  let revision = 0;
-
-  function fitToViewport(button) {
-    // Measure the unchanged figure so nested diagrams also reach both viewport edges.
-    const left = button.parentElement.getBoundingClientRect().left;
-    button.style.setProperty("--offset", -left + "px");
-    button.style.setProperty("--viewport-width", root.clientWidth + "px");
-  }
-
-  new ResizeObserver(() => {
-    document.querySelectorAll('.diagram > button[aria-pressed="true"]').forEach(fitToViewport);
-  }).observe(root);
-
-  function diagramButton(figure, number) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.setAttribute("aria-label", "Full width for diagram " + number);
-    button.setAttribute("aria-pressed", "false");
-    button.title = "Expand diagram to full width";
-    button.addEventListener("click", () => {
-      const expand = button.getAttribute("aria-pressed") === "false";
-      if (expand) fitToViewport(button);
-      button.setAttribute("aria-pressed", String(expand));
-      button.title = expand ? "Restore diagram width" : "Expand diagram to full width";
-    });
-    figure.replaceChildren(button);
-    return button;
-  }
-
-  async function drawDiagrams(theme) {
-    const current = ++revision;
-    try {
-      await (mermaidReady ??= loadMermaid());
-    } catch (error) {
-      // Keep the original diagram source visible if decompression fails.
-      for (const diagram of diagrams) diagram.element.title = String(error);
-      console.error(error);
-      return;
-    }
-    if (current !== revision) return;
-    mermaid.initialize({
-      startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
-      theme: theme === "dark" ? "classic-dark" : "neo"
-    });
-    for (const [i, diagram] of diagrams.entries()) {
-      if (current !== revision) return;
-      try {
-        const { svg } = await mermaid.render("mark-" + current + "-" + i, diagram.source);
-        if (current !== revision) return;
-        diagram.button ??= diagramButton(diagram.element, i + 1);
-        diagram.button.innerHTML = svg;
-      } catch (error) {
-        // Leave the source visible if the diagram is invalid.
-        diagram.element.title = String(error);
-      }
-    }
-  }
+  let drawDiagrams;
 
   function setTheme(theme) {
     root.dataset.theme = theme;
     const next = theme === "light" ? "dark" : "light";
     themeButton.title = "Switch to " + next + " mode";
     themeButton.setAttribute("aria-label", themeButton.title);
-    if (diagrams.length) drawDiagrams(theme);
+    drawDiagrams?.(theme);
   }
   themeButton.addEventListener("click", () => {
     manualTheme = true;
@@ -386,13 +329,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
   window.addEventListener("DOMContentLoaded", () => {
     for (const code of document.querySelectorAll("main pre > code")) {
-      if (code.classList.contains("language-mermaid")) {
-        const element = document.createElement("figure");
-        element.className = "diagram";
-        code.parentNode.replaceWith(element);
-        element.appendChild(code.closest("pre"));
-        diagrams.push({ element, source: code.textContent });
-      } else if (code.className && window.hljs) {
+      if (code.className && window.hljs && !code.closest(".diagram")) {
         hljs.highlightElement(code);
       }
     }
@@ -1786,7 +1723,77 @@ const n=e.replace("grmr_","").replace("_","-");Ve.registerLanguage(n,Xe[e])}
 return Ve}()
 ;"object"==typeof exports&&"undefined"!=typeof module&&(module.exports=hljs);
 </script>
+<!-- mark:mermaid -->
 <script>
+  const diagrams = [];
+  let revision = 0;
+
+  for (const code of document.querySelectorAll("main pre > code.language-mermaid")) {
+    const element = document.createElement("figure");
+    element.className = "diagram";
+    const pre = code.parentNode;
+    pre.replaceWith(element);
+    element.appendChild(pre);
+    diagrams.push({ element, source: code.textContent });
+  }
+
+  function fitToViewport(button) {
+    // Measure the unchanged figure so nested diagrams also reach both viewport edges.
+    const left = button.parentElement.getBoundingClientRect().left;
+    button.style.setProperty("--offset", -left + "px");
+    button.style.setProperty("--viewport-width", root.clientWidth + "px");
+  }
+
+  new ResizeObserver(() => {
+    document.querySelectorAll('.diagram > button[aria-pressed="true"]').forEach(fitToViewport);
+  }).observe(root);
+
+  function diagramButton(figure, number) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.setAttribute("aria-label", "Full width for diagram " + number);
+    button.setAttribute("aria-pressed", "false");
+    button.title = "Expand diagram to full width";
+    button.addEventListener("click", () => {
+      const expand = button.getAttribute("aria-pressed") === "false";
+      if (expand) fitToViewport(button);
+      button.setAttribute("aria-pressed", String(expand));
+      button.title = expand ? "Restore diagram width" : "Expand diagram to full width";
+    });
+    figure.replaceChildren(button);
+    return button;
+  }
+
+  drawDiagrams = async function (theme) {
+    if (!diagrams.length) return;
+    const current = ++revision;
+    try {
+      await (mermaidReady ??= loadMermaid());
+    } catch (error) {
+      // Keep the original diagram source visible if decompression fails.
+      for (const diagram of diagrams) diagram.element.title = String(error);
+      console.error(error);
+      return;
+    }
+    if (current !== revision) return;
+    mermaid.initialize({
+      startOnLoad: false, securityLevel: "strict", suppressErrorRendering: true,
+      theme: theme === "dark" ? "classic-dark" : "neo"
+    });
+    for (const [i, diagram] of diagrams.entries()) {
+      if (current !== revision) return;
+      try {
+        const { svg } = await mermaid.render("mark-" + current + "-" + i, diagram.source);
+        if (current !== revision) return;
+        diagram.button ??= diagramButton(diagram.element, i + 1);
+        diagram.button.innerHTML = svg;
+      } catch (error) {
+        // Leave the source visible if the diagram is invalid.
+        diagram.element.title = String(error);
+      }
+    }
+  };
+
 /*! mermaid@13.0.0/dist/mermaid.min.js
 The MIT License (MIT)
 
@@ -2156,5 +2163,6 @@ SOFTWARE.
     if (!window.mermaid) throw new Error("Could not load Mermaid");
   }
 </script>
+<!-- /mark:mermaid -->
 </body>
 </html>

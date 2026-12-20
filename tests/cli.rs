@@ -134,6 +134,9 @@ mod previews {
         assert!(first.contains("id=\"theme\""));
         assert!(first.contains("prefers-color-scheme"));
         assert!(!first.contains("<script src="));
+        assert!(!first.contains("mermaid.render("));
+        assert!(!first.contains("DecompressionStream"));
+        assert!(first.ends_with("</body>\n</html>\n"));
         let second = s.read(&paths[1]);
         assert!(second.contains("<title>Example &amp; notes</title>"));
         assert!(!second.contains("Hidden metadata"));
@@ -141,6 +144,7 @@ mod previews {
         let third = s.read(&paths[2]);
         assert!(third.contains("<code class=\"language-mermaid\">"));
         assert!(third.contains("mermaid.render("));
+        assert!(third.contains("DecompressionStream"));
     }
 
     #[test]

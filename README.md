@@ -158,7 +158,8 @@ sequenceDiagram
    directory once, reading just the opening metadata comments to index previews by absolute
    source path.
 2. For each input, the shell reads the Markdown and passes it to the core. The core returns a
-   `Document` with the rendered HTML and an optional title from the first H1.
+   `Document` with the rendered HTML, an optional title from the first H1, and a flag indicating
+   whether the Markdown contains a `mermaid` code block.
 3. The core selects a `Preview` with an output path and `Metadata` (`filename` and `created_at`).
    An existing preview keeps its path and original creation time, even on a later day. If a
    different source would produce the same filename, the core adds `-2`, `-3`, and so on before
@@ -239,6 +240,8 @@ latest content, and opens the same path. Safari decides whether to reuse or refr
 
 Each template is a single HTML file. It loads no assets from other files or the network.
 The binary embeds the default template, `assets/template.html`, with `include_str!`.
+When a document has no `mermaid` code blocks, `mark` omits the Mermaid script from the preview.
+This optimization applies only to the default template.
 
 - Put all CSS in `<style>` blocks.
 - Put all JavaScript in `<script>` blocks, including the syntax highlighting and Mermaid
