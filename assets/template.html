@@ -44,9 +44,11 @@
     margin: 0;
   }
   main {
+    --vertical-padding: clamp(4.5rem, 9vw, 6.5rem);
     margin: auto;
     max-width: 51rem;
-    padding: clamp(4.5rem, 9vw, 6.5rem) clamp(1.25rem, 5vw, 3rem) 6rem;
+    padding: var(--vertical-padding) clamp(1.25rem, 5vw, 3rem);
+    padding-bottom: calc(var(--vertical-padding) + 1rem);
     overflow-wrap: anywhere;
   }
   main > :first-child { margin-top: 0; }
