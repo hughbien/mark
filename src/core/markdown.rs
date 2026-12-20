@@ -14,6 +14,11 @@ pub struct Document {
 
 /// Render a document whose source path is absolute. The HTML will live in another directory.
 pub fn render_markdown(markdown: &str, source: &Path) -> Document {
+    render_with_base(markdown, Some(&directory_url(source)))
+}
+
+pub(crate) fn render_with_base(markdown: &str, base: Option<&str>) -> Document {
+    let markdown = markdown.trim_start_matches('\u{feff}');
     let options = Options::ENABLE_TABLES
         | Options::ENABLE_TASKLISTS
         | Options::ENABLE_STRIKETHROUGH
@@ -21,7 +26,6 @@ pub fn render_markdown(markdown: &str, source: &Path) -> Document {
         | Options::ENABLE_GFM
         | Options::ENABLE_YAML_STYLE_METADATA_BLOCKS
         | Options::ENABLE_PLUSES_DELIMITED_METADATA_BLOCKS;
-    let base = directory_url(source);
     let mut title = String::new();
     let mut in_title = false;
     let mut has_mermaid = false;
@@ -39,8 +43,8 @@ pub fn render_markdown(markdown: &str, source: &Path) -> Document {
             Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
                 has_mermaid |= info.split_ascii_whitespace().next() == Some("mermaid");
             }
-            Event::Start(Tag::Link { dest_url, .. }) => resolve_url(dest_url, &base, false),
-            Event::Start(Tag::Image { dest_url, .. }) => resolve_url(dest_url, &base, true),
+            Event::Start(Tag::Link { dest_url, .. }) => resolve_url(dest_url, base, false),
+            Event::Start(Tag::Image { dest_url, .. }) => resolve_url(dest_url, base, true),
             // Only the trusted template supplies executable HTML.
             Event::Html(raw) | Event::InlineHtml(raw) => return Event::Text(raw.clone()),
             _ => {}
@@ -56,8 +60,8 @@ pub fn render_markdown(markdown: &str, source: &Path) -> Document {
     }
 }
 
-// Keep fragments on the preview and resolve relative paths at the source.
-fn resolve_url(url: &mut CowStr<'_>, base: &str, image: bool) {
+// Validate schemes in both modes. Only previews need a source directory URL.
+fn resolve_url(url: &mut CowStr<'_>, base: Option<&str>, image: bool) {
     let dest = url.trim();
     if dest.is_empty() || dest.starts_with(['/', '#', '?']) {
         return;
@@ -72,7 +76,7 @@ fn resolve_url(url: &mut CowStr<'_>, base: &str, image: bool) {
         if !allowed {
             *url = "".into();
         }
-    } else {
+    } else if let Some(base) = base {
         *url = format!("{base}{dest}").into();
     }
 }

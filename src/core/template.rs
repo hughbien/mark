@@ -5,10 +5,26 @@ use crate::{Document, Metadata};
 /// Share one copy of the offline template between the shell and the renderer.
 pub static DEFAULT_TEMPLATE: &str = include_str!("../../assets/template.html");
 
-/// Insert the escaped title and rendered HTML without interpreting placeholders in either value.
-pub fn render_page(mut template: &str, document: &Document, metadata: &Metadata) -> String {
+/// Render a preview with its source and creation time in a leading comment.
+pub fn render_page(template: &str, document: &Document, metadata: &Metadata) -> String {
+    fill_template(
+        template,
+        document,
+        Path::new(&metadata.filename),
+        &metadata.comment(),
+    )
+}
+
+/// Export HTML with relative links intact and no preview metadata.
+pub fn render_export(template: &str, markdown: &str, source: &Path) -> String {
+    let document = crate::markdown::render_with_base(markdown, None);
+    fill_template(template, &document, source, "")
+}
+
+// Substitute only original placeholders, never ones in the title or content.
+fn fill_template(mut template: &str, document: &Document, source: &Path, header: &str) -> String {
     let title = document.title.as_deref().unwrap_or_else(|| {
-        Path::new(&metadata.filename)
+        source
             .file_name()
             .and_then(|name| name.to_str())
             .unwrap_or("Preview")
@@ -30,8 +46,10 @@ pub fn render_page(mut template: &str, document: &Document, metadata: &Metadata)
         template = before;
         footer = after;
     }
-    let mut page = String::with_capacity(template.len() + footer.len() + document.html.len() + 256);
-    page.push_str(&metadata.comment());
+    let mut page = String::with_capacity(
+        header.len() + template.len() + footer.len() + title.len() + document.html.len(),
+    );
+    page.push_str(header);
     while let Some((before, after)) = template.split_once("{{") {
         page.push_str(before);
         if let Some(rest) = after.strip_prefix(" title }}") {
@@ -69,6 +87,19 @@ mod tests {
             &doc,
             &metadata,
         )
+    }
+
+    #[test]
+    fn export_uses_the_filename_and_keeps_relative_urls_without_allowing_scripts() {
+        let html = render_export(
+            "<title>{{ title }}</title>{{ content }}",
+            "![photo](images/photo.png) [link](../a.md#part) [bad](javascript:alert)",
+            Path::new("/private/notes & drafts.md"),
+        );
+        assert!(html.starts_with("<title>notes &amp; drafts.md</title>"));
+        assert!(html.contains("src=\"images/photo.png\""));
+        assert!(html.contains("href=\"../a.md#part\""));
+        assert!(!html.contains("javascript:"));
     }
 
     #[test]

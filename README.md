@@ -1,6 +1,6 @@
 # `mark`
 
-`mark` is a CLI for previewing one or more Markdown files in your default web browser.
+`mark` previews Markdown files in your web browser or exports to HTML.
 
 ![Mark example](https://github.com/user-attachments/assets/b4dfb4a0-c81e-443a-8f89-e95842f71803)
 
@@ -27,8 +27,36 @@ mark path/to/markdownfile.md
 
 | Short | Long | Action |
 |-------|------|--------|
+| `-o` | `--output <FILE>` | Export one HTML page. Use `-` for stdout. |
 | `-h` | `--help` | Show usage and options. |
 | `-V` | `--version` | Print the version. |
+
+### Export HTML
+
+Use `-o` with one Markdown file to save HTML without opening a browser.
+
+```sh
+mark README.md -o README.html
+```
+
+`mark` replaces an existing output file after rendering succeeds. It refuses to replace the input
+file or a symbolic link. Use `-o -` to write the same HTML to stdout for a pipe or redirection.
+
+```sh
+mark README.md -o - > README.html
+```
+
+Exports use the same template as previews, skip the temporary preview directory, and omit the
+preview metadata comment. Links and images keep their relative paths, so save the HTML alongside
+the Markdown or preserve the same directory structure. Errors go to stderr.
+
+To export several files, run `mark` once per input.
+
+```sh
+for file in ./*.md; do
+    mark "$file" -o "${file%.md}.html"
+done
+```
 
 ## Configure
 
@@ -84,8 +112,8 @@ Use `ARGS` to narrow the scope of `run`, `check`, `test`, `lint`, `fmt`, `md-lin
 
 One Cargo package builds two crates.
 
-- The `mark` binary is the shell. It parses arguments with clap, reads files, gets the current
-  time, writes previews, and runs the opener.
+- The `mark` binary is the shell. It parses arguments with clap, reads files, and writes HTML.
+  For previews, it also gets the current time and runs the opener.
 - The `mark_core` library renders pages and chooses preview paths using only values supplied by
   the shell. Clippy checks the library against the restricted APIs in [clippy.toml](clippy.toml).
 
@@ -107,7 +135,7 @@ mark/
 │   │   ├── preview.rs   # Parse and format metadata, choose filenames, and decide reuse
 │   │   └── template.rs  # Insert the title and rendered content into the template
 │   └── shell/
-│       ├── main.rs      # Parse arguments, coordinate previews, and report errors
+│       ├── main.rs      # Parse arguments, select preview or export, and report errors
 │       ├── config.rs    # Load settings and the custom or default template
 │       ├── open.rs      # Select the platform default or configured opener and run it
 │       └── storage.rs   # Read source files, discover previews, and write HTML
@@ -223,7 +251,7 @@ creation date, parent directory, and source filename without its extension. For 
 `mark/README.md` becomes `YYYYMMDD-mark-readme.html`. Names use lowercase letters and digits
 with a hyphen for each run of separators.
 
-Each HTML file starts with a comment containing only the absolute source path and the UTC time
+Each preview starts with a comment containing only the absolute source path and the UTC time
 when `mark` created the preview.
 
 ```html
@@ -240,7 +268,7 @@ latest content, and opens the same path. Safari decides whether to reuse or refr
 
 Each template is a single HTML file. It loads no assets from other files or the network.
 The binary embeds the default template, `assets/template.html`, with `include_str!`.
-When a document has no `mermaid` code blocks, `mark` omits the Mermaid script from the preview.
+When a document has no `mermaid` code blocks, `mark` omits the Mermaid script from the HTML.
 This optimization applies only to the default template.
 
 - Put all CSS in `<style>` blocks.

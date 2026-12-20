@@ -3,7 +3,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, ensure};
-use mark_core::{Metadata, Previews, render_markdown, render_page};
+use mark_core::{Metadata, Previews, render_export, render_markdown, render_page};
 use time::OffsetDateTime;
 
 pub struct Storage {
@@ -69,11 +69,9 @@ impl Storage {
     }
 
     pub fn render(&mut self, input: &Path, template: &str) -> Result<PathBuf> {
-        let source = input.canonicalize().context("cannot locate source file")?;
-        ensure!(source.is_file(), "expected a regular file");
+        let (source, markdown) = read_source(input)?;
         let filename = source.to_str().context("source path must be valid UTF-8")?;
-        let markdown = fs::read_to_string(&source).context("cannot read Markdown")?;
-        let document = render_markdown(markdown.trim_start_matches('\u{feff}'), &source);
+        let document = render_markdown(&markdown, &source);
         let preview = self
             .previews
             .select(&self.directory, filename, OffsetDateTime::now_utc());
@@ -84,6 +82,50 @@ impl Storage {
             .record(preview.path.clone(), Some(preview.metadata));
         Ok(preview.path)
     }
+}
+
+fn read_source(input: &Path) -> Result<(PathBuf, String)> {
+    let source = input.canonicalize().context("cannot locate source file")?;
+    ensure!(source.is_file(), "expected a regular file");
+    let markdown = fs::read_to_string(&source).context("cannot read Markdown")?;
+    Ok((source, markdown))
+}
+
+pub fn export(input: &Path, output: &Path, template: &str) -> Result<()> {
+    let (source, markdown) = read_source(input).with_context(|| input.display().to_string())?;
+    let page = render_export(template, &markdown, input);
+    if output == Path::new("-") {
+        let mut stdout = io::stdout().lock();
+        let result = stdout
+            .write_all(page.as_bytes())
+            .and_then(|()| stdout.flush());
+        if let Err(error) = result
+            && error.kind() != io::ErrorKind::BrokenPipe
+        {
+            return Err(error).context("cannot write HTML to stdout");
+        }
+        return Ok(());
+    }
+
+    match output.symlink_metadata() {
+        Ok(info) => {
+            ensure!(
+                info.is_file(),
+                "{}: expected a regular output file",
+                output.display()
+            );
+            ensure!(
+                output.canonicalize()? != source,
+                "{}: output would replace the input file",
+                output.display()
+            );
+        }
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| format!("cannot inspect {}", output.display()));
+        }
+    }
+    write_page(output, &page).with_context(|| format!("cannot save {}", output.display()))
 }
 
 // Unrecognized or unreadable files still occupy their paths, but are never reused.

@@ -19,45 +19,40 @@ struct Settings {
     open: Option<String>,
 }
 
-pub struct Config {
-    pub open: Option<String>,
-    pub template: Cow<'static, str>,
+pub fn load_opener() -> Result<Option<String>> {
+    let Some(home) = std::env::home_dir() else {
+        return Ok(None);
+    };
+    let path = home.join(".mark/config.toml");
+    let Some(text) = read_optional(&path)? else {
+        return Ok(None);
+    };
+    let file: ConfigFile =
+        toml::from_str(&text).with_context(|| format!("cannot parse {}", path.display()))?;
+    if let Some(command) = &file.mark.open {
+        ensure!(
+            !command.trim().is_empty(),
+            "{}: mark.open must name an executable",
+            path.display()
+        );
+    }
+    Ok(file.mark.open)
 }
 
-impl Config {
-    pub fn load() -> Result<Self> {
-        let mut config = Self {
-            open: None,
-            template: Cow::Borrowed(DEFAULT_TEMPLATE),
-        };
-        let Some(home) = std::env::home_dir() else {
-            return Ok(config);
-        };
-        let dir = home.join(".mark");
-        let path = dir.join("config.toml");
-        if let Some(text) = read_optional(&path)? {
-            let file: ConfigFile = toml::from_str(&text)
-                .with_context(|| format!("cannot parse {}", path.display()))?;
-            config.open = file.mark.open;
-            if let Some(command) = &config.open {
-                ensure!(
-                    !command.trim().is_empty(),
-                    "{}: mark.open must name an executable",
-                    path.display()
-                );
-            }
-        }
-        let path = dir.join("template.html");
-        if let Some(template) = read_optional(&path)? {
-            ensure!(
-                template.contains("{{ content }}"),
-                "{}: missing {{{{ content }}}} placeholder",
-                path.display()
-            );
-            config.template = Cow::Owned(template);
-        }
-        Ok(config)
-    }
+pub fn load_template() -> Result<Cow<'static, str>> {
+    let Some(home) = std::env::home_dir() else {
+        return Ok(Cow::Borrowed(DEFAULT_TEMPLATE));
+    };
+    let path = home.join(".mark/template.html");
+    let Some(template) = read_optional(&path)? else {
+        return Ok(Cow::Borrowed(DEFAULT_TEMPLATE));
+    };
+    ensure!(
+        template.contains("{{ content }}"),
+        "{}: missing {{{{ content }}}} placeholder",
+        path.display()
+    );
+    Ok(Cow::Owned(template))
 }
 
 fn read_optional(path: &Path) -> Result<Option<String>> {

@@ -13,4 +13,4 @@ mod template;
 
 pub use markdown::{Document, render_markdown};
 pub use preview::{Metadata, Preview, Previews};
-pub use template::{DEFAULT_TEMPLATE, render_page};
+pub use template::{DEFAULT_TEMPLATE, render_export, render_page};

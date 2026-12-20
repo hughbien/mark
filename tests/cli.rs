@@ -8,7 +8,8 @@ fn help_and_version_go_to_stdout() {
             .arg(flag)
             .assert()
             .success()
-            .stdout(contains("Usage: mark <FILE>..."))
+            .stdout(contains("Usage: mark [OPTIONS] <FILE>..."))
+            .stdout(contains("-o, --output <FILE>"))
             .stderr("");
     }
     for flag in ["-V", "--version"] {
@@ -23,7 +24,13 @@ fn help_and_version_go_to_stdout() {
 
 #[test]
 fn invalid_arguments_report_usage_errors_on_stderr() {
-    for args in [&[][..], &["--unknown"], &[""]] {
+    for args in [
+        &[][..],
+        &["--unknown"],
+        &[""],
+        &["-o", "-"],
+        &["doc.md", "-o"],
+    ] {
         cargo_bin_cmd!()
             .args(args)
             .assert()
@@ -35,7 +42,7 @@ fn invalid_arguments_report_usage_errors_on_stderr() {
 
 // A real executable records the OS arguments without ever opening a browser.
 #[cfg(unix)]
-mod previews {
+mod files {
     use super::*;
     use std::fs;
     use std::os::unix::fs::{PermissionsExt, symlink};
@@ -95,6 +102,103 @@ mod previews {
         fn read(&self, path: impl AsRef<Path>) -> String {
             fs::read_to_string(self.root.join(path)).unwrap()
         }
+    }
+
+    #[test]
+    fn exports_identical_html_to_file_and_stdout_without_preview_side_effects() {
+        let s = Sandbox::new();
+        s.write("Some Docs/README.md", include_str!("fixtures/basic.md"));
+        s.write("old page.html", "previous export");
+        s.command()
+            .args(["Some Docs/README.md", "-o", "old page.html"])
+            .assert()
+            .success()
+            .stdout("")
+            .stderr("");
+        let html = s.read("old page.html");
+        assert!(html.starts_with("<!doctype html>"));
+        assert!(html.contains("<title>Hello, Markdown</title>"));
+        assert!(html.contains("href=\"../guide.md\""));
+        assert!(!html.contains("mermaid.render("));
+        assert!(!html.contains(s.root.to_str().unwrap()));
+        s.command()
+            .args(["--output", "-", "Some Docs/README.md"])
+            .assert()
+            .success()
+            .stdout(html)
+            .stderr("");
+        assert!(!s.root.join("-").exists());
+        assert!(!s.root.join("mark").exists());
+        assert!(!s.root.join("calls").exists());
+    }
+
+    #[test]
+    fn exports_mermaid_with_the_default_template_and_honors_custom_templates() {
+        let s = Sandbox::new();
+        s.write("diagram.md", include_str!("fixtures/mermaid.md"));
+        s.command()
+            .args(["diagram.md", "-o", "-"])
+            .assert()
+            .success()
+            .stdout(contains("mermaid.render("))
+            .stderr("");
+        s.write(
+            ".mark/template.html",
+            "<title>{{ title }}</title>{{ content }}",
+        );
+        s.write("-note.md", "\u{feff}# Cats & dogs\n");
+        s.command()
+            .args(["-o", "-", "--", "-note.md"])
+            .assert()
+            .success()
+            .stdout("<title>Cats &amp; dogs</title><h1>Cats &amp; dogs</h1>\n")
+            .stderr("");
+        assert!(!s.root.join("mark").exists());
+        assert!(!s.root.join("calls").exists());
+    }
+
+    #[test]
+    fn rejects_multiple_inputs_before_exporting_anything() {
+        let s = Sandbox::new();
+        s.write("a.md", "first");
+        s.write("b.md", "second");
+        s.write("out.html", "keep");
+        for output in ["-", "out.html"] {
+            s.command()
+                .args(["a.md", "b.md", "-o", output])
+                .assert()
+                .code(2)
+                .stdout("")
+                .stderr(contains("--output requires exactly one Markdown file"));
+        }
+        assert_eq!(s.read("out.html"), "keep");
+        assert!(!s.root.join("mark").exists());
+        assert!(!s.root.join("calls").exists());
+    }
+
+    #[test]
+    fn export_errors_leave_the_source_and_existing_output_intact() {
+        let s = Sandbox::new();
+        s.write("a.md", "source");
+        s.write("out.html", "previous");
+        symlink("a.md", s.root.join("alias.html")).unwrap();
+        for (input, output, message) in [
+            ("a.md", "./a.md", "input file"),
+            ("a.md", "alias.html", "alias.html"),
+            ("missing.md", "out.html", "missing.md"),
+            ("a.md", "missing/out.html", "missing/out.html"),
+        ] {
+            s.command()
+                .args([input, "-o", output])
+                .assert()
+                .code(1)
+                .stdout("")
+                .stderr(contains(message));
+        }
+        assert_eq!(s.read("a.md"), "source");
+        assert_eq!(s.read("out.html"), "previous");
+        assert!(s.root.join("alias.html").is_symlink());
+        assert!(!s.root.join("calls").exists());
     }
 
     #[test]

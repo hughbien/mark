@@ -2,7 +2,7 @@
 name = "mark"
 version = "0.1.0"
 edition = "2024"
-description = "Preview Markdown files in your web browser"
+description = "Preview Markdown in your browser"
 
 [lib]
 name = "mark_core"
