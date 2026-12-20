@@ -2,7 +2,7 @@
 name = "mark"
 version = "0.1.0"
 edition = "2024"
-description = ""
+description = "Preview Markdown files in your web browser"
 
 [lib]
 name = "mark_core"
@@ -13,11 +13,17 @@ name = "mark"
 path = "src/shell/main.rs"
 
 [dependencies]
+anyhow = "1"
 clap = { version = "4", features = ["derive"] }
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+serde = { version = "1", features = ["derive"] }
+time = { version = "0.3", features = ["formatting", "parsing"] }
+toml = { version = "1", default-features = false, features = ["serde", "parse", "std"] }
 
 [dev-dependencies]
 assert_cmd = "2.1"
 predicates = { version = "3", default-features = false }
+tempfile = "3"
 
 # Only the core crate enforces the restricted APIs in clippy.toml.
 [lints.clippy]

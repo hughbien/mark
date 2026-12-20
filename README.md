@@ -23,8 +23,10 @@ mark path/to/markdownfile.md
 
 ### How previews work
 
-The default template uses JavaScript to highlight code and render Mermaid diagrams. It follows
-your system's light or dark mode by default. Use the button on the page to switch modes.
+The default template includes highlight.js for syntax highlighting and Mermaid for diagrams.
+Both work offline. Label fenced code blocks with a language such as `rust` or use `mermaid`
+for a diagram. The page follows your system's light or dark mode until you use the button in
+the top right to switch modes.
 
 On macOS, you can preview this README with a single command.
 
@@ -32,13 +34,17 @@ On macOS, you can preview this README with a single command.
 mark /Users/johndoe/Sandbox/mark/README.md
 ```
 
-1. `mark` reads the Markdown file, including any frontmatter, and renders the body as HTML.
-2. It scans the headings for an H1 to use as the page title. For example, `# Title goes here`
-   becomes `<title>Title goes here</title>` in the HTML head.
+1. `mark` reads the Markdown as UTF-8 and renders it as HTML. It skips YAML (`---`) and TOML
+   (`+++`) frontmatter and displays raw HTML as text.
+2. It uses the first H1 as the page title. For example, `# Title goes here` becomes
+   `<title>Title goes here</title>`. If there's no H1, it uses the source filename.
 3. It inserts the rendered content into the default HTML template or your custom template.
 4. It saves the complete page to a temporary file such as `/tmp/mark/20261215-mark-readme.html`.
 5. It runs `open /tmp/mark/20261215-mark-readme.html` to display the page in your default
    browser, such as Safari.
+
+Relative links and images resolve from the Markdown file's directory. Images referenced in
+the Markdown still need to be available at their original locations.
 
 ### Multiple files
 
@@ -55,14 +61,15 @@ in a single call.
 open /tmp/mark/20261215-docs-file1.html /tmp/mark/20261215-docs-file2.html
 ```
 
-If Safari is your default browser, each preview should open in a separate tab.
+Your browser controls whether previews open in tabs or windows. If an input fails, `mark`
+reports the error, opens the successful previews, and exits with status 1.
 
 ### Preview filenames and reuse
 
-The proposed filename format is `YYYYMMDD-directory-filename.html`. It combines the creation
-date, the immediate parent directory's name, and the Markdown filename without its extension.
-Lowercase kebab-case keeps the separators consistent and makes names like
-`/tmp/mark/YYYYMMDD-mark-readme.html` easy to read.
+Previews live under `mark/` in the system temporary directory. The filename combines the UTC
+creation date, parent directory, and source filename without its extension. For example,
+`mark/README.md` becomes `YYYYMMDD-mark-readme.html`. Names use lowercase letters and digits
+with a hyphen for each run of separators.
 
 Each HTML file starts with a comment containing only the absolute source path and the UTC time
 when `mark` created the preview.
@@ -75,8 +82,7 @@ created_at: 2026-12-15T13:02:03Z
 ```
 
 When you run `mark` again, it uses `filename` to find the existing preview, rewrites it with the
-latest content, and opens the same path. The goal is for Safari to refresh the existing tab
-instead of opening a new one each time.
+latest content, and opens the same path. Safari decides whether to reuse or refresh an open tab.
 
 ### Options
 
@@ -87,21 +93,23 @@ instead of opening a new one each time.
 
 ## Configure
 
-`mark` looks for configuration in `~/.mark/`. The default command for opening previews depends
-on your operating system. To override it, set `open` in `~/.mark/config.toml`. This example
-shows the macOS default.
+`mark` uses `open` on macOS, `xdg-open` on Linux, and the system file association on Windows.
+To override the default, set `open` in `~/.mark/config.toml`. This example shows the macOS default.
 
 ```toml
 [mark]
 open = "open"
 ```
 
+Use an executable name or path. The program receives all preview paths as separate arguments
+in a single call. For additional flags, point `open` at a wrapper script.
+
 To replace the default template, save a single self-contained HTML file as
 `~/.mark/template.html`. See [Templates](#templates) for the format.
 
 ## Development
 
-The compiled CLI has no runtime dependencies to install.
+The executable includes the default template and its JavaScript libraries.
 
 ### Development dependencies
 
@@ -110,7 +118,7 @@ The compiled CLI has no runtime dependencies to install.
 - `make` to run the targets below.
 - `rumdl` on your `PATH` for `make md-fmt` and `make md-lint` only.
 
-Cargo fetches required libraries. Commit the `Cargo.lock` file Cargo generates on the first build.
+Cargo fetches the Rust dependencies listed in `Cargo.lock`.
 
 ### Make targets
 
@@ -135,7 +143,7 @@ Use `ARGS` to narrow the scope of `run`, `check`, `test`, `lint`, `fmt`, `md-lin
 
 ## Architecture
 
-One Cargo package builds two crates. The planned preview workflow divides the work between them.
+One Cargo package builds two crates.
 
 - The `mark` binary is the shell. It parses arguments with clap, reads files, gets the current
   time, writes previews, and runs the opener.
@@ -143,9 +151,6 @@ One Cargo package builds two crates. The planned preview workflow divides the wo
   the shell. Clippy checks the library against the restricted APIs in [clippy.toml](clippy.toml).
 
 ### Project structure
-
-The planned layout keeps the existing crate entry points in `src/core/lib.rs` and
-`src/shell/main.rs`.
 
 ```text
 mark/
@@ -177,6 +182,39 @@ mark/
 
 ### Rendering and preview reuse
 
+On macOS, `mark README.md docs/guide.md` renders each file separately, then passes both previews
+to `open` in one call.
+
+```mermaid
+sequenceDiagram
+    participant CLI as mark
+    participant Core as mark_core
+    participant FS as File system
+    participant Browser
+
+    Note over CLI,Core: mark README.md docs/guide.md
+    CLI->>FS: Read settings and template overrides
+    CLI->>FS: Lock preview directory and scan headers
+    CLI->>Core: Index existing previews
+    loop Each Markdown file
+        CLI->>FS: Read source file
+        FS-->>CLI: Absolute path and Markdown
+        CLI->>Core: Render Markdown
+        Core-->>CLI: HTML and optional title
+        CLI->>Core: Choose or reuse a path
+        Core-->>CLI: Output path and metadata
+        CLI->>Core: Fill template and add metadata
+        Core-->>CLI: Complete HTML page
+        CLI->>FS: Write preview
+        CLI->>Core: Update preview index
+    end
+    CLI->>FS: Release lock
+    CLI->>Browser: Run open with both HTML paths in input order
+    Browser->>FS: Read preview files
+    FS-->>Browser: HTML, CSS, and JavaScript
+    Note over Browser: Display previews
+```
+
 1. The shell loads the configuration and template once per invocation. It scans the preview
    directory once, reading just the opening metadata comments to index previews by absolute
    source path.
@@ -188,7 +226,9 @@ mark/
    `.html` until the name is available.
 4. The core fills the template and prepends the metadata comment. The shell writes the page
    and updates the index so later inputs in the same invocation see the new preview.
-5. The shell calls the opener once with all preview paths in input order.
+5. The shell releases the preview directory lock and opens the pages in input order. The macOS
+   default and custom openers accept all paths at once. The Linux and Windows defaults take
+   one path per call.
 
 ### Templates
 
@@ -200,9 +240,9 @@ The binary embeds the default template, `assets/template.html`, with `include_st
   libraries so both work offline.
 - Embed icons, images, fonts, and other assets as Base64-encoded data URLs.
 
-Both the default and custom templates use `{{ title }}` for the page title and `{{ content }}`
-for the rendered HTML. The metadata comment sits outside the template so custom templates need
-no special markup for preview reuse.
+Include `{{ content }}` where the rendered HTML should go. Use `{{ title }}` for the HTML-escaped
+page title. The metadata comment sits outside the template so custom templates need no special
+markup for preview reuse.
 
 ### Testing
 

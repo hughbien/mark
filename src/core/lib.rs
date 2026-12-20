@@ -1,4 +1,4 @@
-//! Pure application logic. The shell supplies inputs and handles I/O.
+//! Pure rendering and preview selection. The shell supplies paths, file contents, and time.
 
 #![forbid(unsafe_code)]
 #![deny(
@@ -7,20 +7,10 @@
     clippy::disallowed_types
 )]
 
-/// The recipient used when the caller omits a name.
-pub const DEFAULT_NAME: &str = "World";
+mod markdown;
+mod preview;
+mod template;
 
-/// Build a greeting without a trailing newline.
-pub fn greeting(name: &str) -> String {
-    format!("Hello {name}!")
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn preserves_the_supplied_name() {
-        assert_eq!(greeting("Zoë"), "Hello Zoë!");
-    }
-}
+pub use markdown::{Document, render_markdown};
+pub use preview::{Metadata, Preview, Previews};
+pub use template::{DEFAULT_TEMPLATE, render_page};
